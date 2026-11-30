@@ -20,8 +20,11 @@
 
 #include <ArenaBattle.h>
 #include <Physics/ABCollision.h>
+#include "ABCharacterMovementComponent.h"
 
-AABCharacterPlayer::AABCharacterPlayer()
+AABCharacterPlayer::AABCharacterPlayer(
+	const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer.SetDefaultSubobjectClass<UABCharacterMovementComponent>(ACharacter::CharacterMovementComponentName))
 {
 	// Camera
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
@@ -68,6 +71,12 @@ AABCharacterPlayer::AABCharacterPlayer()
 	if (nullptr != InputActionAttackRef.Object)
 	{
 		AttackAction = InputActionAttackRef.Object;
+	}
+
+	static ConstructorHelpers::FObjectFinder<UInputAction> InputActionTeleportRef(TEXT("/Script/EnhancedInput.InputAction'/Game/ArenaBattle/Input/Actions/IA_Teleport.IA_Teleport'"));
+	if (nullptr != InputActionTeleportRef.Object)
+	{
+		TeleportAction = InputActionTeleportRef.Object;
 	}
 
 	CurrentCharacterControlType = ECharacterControlType::Quater;
@@ -192,6 +201,7 @@ void AABCharacterPlayer::SetupPlayerInputComponent(class UInputComponent* Player
 	EnhancedInputComponent->BindAction(ShoulderLookAction, ETriggerEvent::Triggered, this, &AABCharacterPlayer::ShoulderLook);
 	EnhancedInputComponent->BindAction(QuaterMoveAction, ETriggerEvent::Triggered, this, &AABCharacterPlayer::QuaterMove);
 	EnhancedInputComponent->BindAction(AttackAction, ETriggerEvent::Triggered, this, &AABCharacterPlayer::Attack);
+	EnhancedInputComponent->BindAction(TeleportAction, ETriggerEvent::Triggered, this, &AABCharacterPlayer::Teleport);
 }
 
 void AABCharacterPlayer::ChangeCharacterControl()
@@ -247,6 +257,11 @@ void AABCharacterPlayer::SetCharacterControlData(const UABCharacterControlData* 
 
 void AABCharacterPlayer::ShoulderMove(const FInputActionValue& Value)
 {
+	// 공격 중에는 이동 막기 
+	if (!bCanAttack)
+	{
+		return;
+	}
 	FVector2D MovementVector = Value.Get<FVector2D>();
 
 	const FRotator Rotation = Controller->GetControlRotation();
@@ -269,6 +284,11 @@ void AABCharacterPlayer::ShoulderLook(const FInputActionValue& Value)
 
 void AABCharacterPlayer::QuaterMove(const FInputActionValue& Value)
 {
+	// 공격 중에는 이동 막기 
+	if (!bCanAttack)
+	{
+		return;
+	}
 	FVector2D MovementVector = Value.Get<FVector2D>();
 
 	float InputSizeSquared = MovementVector.SquaredLength();
@@ -446,6 +466,7 @@ void AABCharacterPlayer::ClientRPCPlayAnimation_Implementation(AABCharacterPlaye
 	AB_LOG(LogABNetwork, Log, TEXT("%s"), TEXT("Begin"));
 	if (CharacterToPlay)
 	{
+		// 특정 플레이어 캐릭터의 애니메이션을 조작하기 위해 Pawn을 매개변수로 가져와서 호출하는거임
 		CharacterToPlay->PlayAttackAnimation();
 	}
 }
@@ -609,10 +630,10 @@ void AABCharacterPlayer::ServerRPCAttack_Implementation(float AttackStartTime)
 	for (APlayerController* PlayerController :
 		TActorRange<APlayerController>(GetWorld()))
 	{
-		// 컨트롤러가 Null이거나 서버 제어 컨트롤러일때는 예외처리
+		// 공격 명령을 보낸 클라이언트 캐릭터에 대응되는 서버 측 액터 제외.
 		if (PlayerController && GetController() != PlayerController)
 		{
-			// Local인지확인하는이유: 
+			// 리슨 서버가 제어하는 로컬 클라이언트 액터 제외.
 			if (!PlayerController->IsLocalController())
 			{
 				AABCharacterPlayer* OtherPlayer
@@ -647,5 +668,16 @@ void AABCharacterPlayer::SetupHUDWidget(UABHUDWidget* InHUDWidget)
 
 		Stat->OnStatChanged.AddUObject(InHUDWidget, &UABHUDWidget::UpdateStat);
 		Stat->OnHpChanged.AddUObject(InHUDWidget, &UABHUDWidget::UpdateHpBar);
+	}
+}
+
+void AABCharacterPlayer::Teleport()
+{
+	AB_LOG(LogABTeleport, Log, TEXT("%s"), TEXT("Begin"));
+	UABCharacterMovementComponent* ABMovement
+		= Cast<UABCharacterMovementComponent>(GetCharacterMovement());
+	if (ABMovement)
+	{
+		ABMovement->SetTeleportCommand();
 	}
 }

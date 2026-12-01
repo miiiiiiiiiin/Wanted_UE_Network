@@ -47,6 +47,8 @@ void UABCharacterStatComponent::GetLifetimeReplicatedProps(TArray<FLifetimePrope
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(UABCharacterStatComponent, CurrentHp);
+	DOREPLIFETIME(UABCharacterStatComponent, BaseStat);
+	DOREPLIFETIME(UABCharacterStatComponent, ModifierStat);
 }
 
 void UABCharacterStatComponent::SetLevelStat(int32 InNewLevel)
@@ -89,5 +91,21 @@ void UABCharacterStatComponent::OnRep_CurrentHP()
 	{
 		OnHpZero.Broadcast();
 	}
+}
+
+void UABCharacterStatComponent::OnRep_BaseStat()
+{
+	AB_SUBLOG(LogABNetwork, Log, TEXT("%s"), TEXT("Begin"));
+
+	// 스탯 변경 이벤트 발행
+	OnStatChanged.Broadcast(BaseStat, ModifierStat);
+}
+
+void UABCharacterStatComponent::OnRep_ModifierStat()
+{
+	AB_SUBLOG(LogABNetwork, Log, TEXT("%s"), TEXT("Begin"));
+
+	// 스탯 변경 이벤트 발행
+	OnStatChanged.Broadcast(BaseStat, ModifierStat);
 }
 

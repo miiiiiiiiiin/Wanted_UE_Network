@@ -285,10 +285,14 @@ void AABCharacterBase::TakeItem(UABItemData* InItemData)
 
 void AABCharacterBase::DrinkPotion(UABItemData* InItemData)
 {
-	UABPotionItemData* PotionItemData = Cast<UABPotionItemData>(InItemData);
-	if (PotionItemData)
+	// 서버에서만 실행하도록 처리
+	if (HasAuthority())
 	{
-		Stat->HealHp(PotionItemData->HealAmount);
+		UABPotionItemData* PotionItemData = Cast<UABPotionItemData>(InItemData);
+		if (PotionItemData)
+		{
+			Stat->HealHp(PotionItemData->HealAmount);
+		}
 	}
 }
 
@@ -302,17 +306,30 @@ void AABCharacterBase::EquipWeapon(UABItemData* InItemData)
 			WeaponItemData->WeaponMesh.LoadSynchronous();
 		}
 		Weapon->SetSkeletalMesh(WeaponItemData->WeaponMesh.Get());
-		Stat->SetModifierStat(WeaponItemData->ModifierStat);
+	}
+
+	// 서버에서는 데이터 설정
+	if (HasAuthority())
+	{
+		if (WeaponItemData)
+		{
+			Stat->SetModifierStat(WeaponItemData->ModifierStat);
+		}
 	}
 }
 
 void AABCharacterBase::ReadScroll(UABItemData* InItemData)
 {
-	UABScrollItemData* ScrollItemData = Cast<UABScrollItemData>(InItemData);
-	if (ScrollItemData)
+	// 서버 로직
+	if (HasAuthority())
 	{
-		Stat->AddBaseStat(ScrollItemData->BaseStat);
+		UABScrollItemData* ScrollItemData = Cast<UABScrollItemData>(InItemData);
+		if (ScrollItemData)
+		{
+			Stat->AddBaseStat(ScrollItemData->BaseStat);
+		}
 	}
+	
 }
 
 int32 AABCharacterBase::GetLevel()

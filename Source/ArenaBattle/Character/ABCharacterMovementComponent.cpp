@@ -53,7 +53,7 @@ void UABCharacterMovementComponent::ABTeleport()
 			Handle,
 			FTimerDelegate::CreateLambda([&]()
 				{
-					// 쿨타임 지낫으면 true로 변경
+					// 쿨타임 지낫으면 false로 변경
 					bDidTeleport = false;
 
 					AB_SUBLOG(LogABTeleport, Log, TEXT("%s"), TEXT("Teleport End"));

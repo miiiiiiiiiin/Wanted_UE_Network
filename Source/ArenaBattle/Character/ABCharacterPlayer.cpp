@@ -6,6 +6,8 @@
 #include "GameFramework/SpringArmComponent.h"
 #include <GameFramework/CharacterMovementComponent.h>
 #include <GameFramework/GameState.h>
+#include <GameFramework/PlayerState.h>
+#include <Engine/AssetManager.h>
 #include "InputMappingContext.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -127,41 +129,11 @@ void AABCharacterPlayer::SetDead()
 
 void AABCharacterPlayer::PossessedBy(AController* NewController)
 {
-	AB_LOG(LogABNetwork, Log, TEXT("%s"), TEXT("Begin"));
-	// PossessedBy 호출 전에 소유 확인
-	AActor* OwnerActor = GetOwner();
-	if (OwnerActor)
-	{
-		AB_LOG(
-			LogABNetwork, 
-			Log, 
-			TEXT("Owner: %s"), 
-			*OwnerActor->GetName());
-
-	}
-	else
-	{
-		AB_LOG(LogABNetwork, Log, TEXT("%s"), TEXT("No Owner"));
-
-	}
-	// 호출 후 확인
 	Super::PossessedBy(NewController);
-	OwnerActor = GetOwner();
-	if (OwnerActor)
-	{
-		AB_LOG(
-			LogABNetwork,
-			Log,
-			TEXT("Owner: %s"),
-			*OwnerActor->GetName());
 
-	}
-	else
-	{
-		AB_LOG(LogABNetwork, Log, TEXT("%s"), TEXT("No Owner"));
-
-	}
-	AB_LOG(LogABNetwork, Log, TEXT("%s"), TEXT("End"));
+	// 서버의 경우에는 OnRep_PlayerState 함수가 호출되지 않기 대문에
+	// PlayerState가 설정되는 시점인 빙의시점에 함수 호출. 
+	UpdateMeshFromPlayerState();
 }
 
 void AABCharacterPlayer::OnRep_Owner()
@@ -189,6 +161,14 @@ void AABCharacterPlayer::PostNetInit()
 	AB_LOG(LogABNetwork, Log, TEXT("%s %s"), TEXT("Begin"), *GetName());
 	Super::PostNetInit();
 	AB_LOG(LogABNetwork, Log, TEXT("%s"), TEXT("End"));
+}
+
+void AABCharacterPlayer::OnRep_PlayerState()
+{
+	Super::OnRep_PlayerState();
+
+	// 메시 설정 함수 호출
+	UpdateMeshFromPlayerState();
 }
 
 void AABCharacterPlayer::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -755,4 +735,24 @@ void AABCharacterPlayer::ResetAttack()
 	// 공격 상태 리셋
 	bCanAttack = true;
 	GetCharacterMovement()->SetMovementMode(EMovementMode::MOVE_Walking);
+}
+
+void AABCharacterPlayer::UpdateMeshFromPlayerState()
+{
+	// 플레이어가 사용할 메시의 인덱스 얻기
+	// -> PlayerId값 활용해보기. PlayerId는 PlayerState기 관리.
+	int32 MeshIndex 
+		= GetPlayerState()->GetPlayerId() % PlayerMeshes.Num();
+
+	// 인덱스를 배열 범위 안으로 고정. 
+	MeshIndex = FMath::Clamp(MeshIndex, 0, PlayerMeshes.Num() - 1);
+
+	// 비동기로 에셋로드한다
+	MeshHandle = UAssetManager::Get().GetStreamableManager().RequestAsyncLoad(
+		PlayerMeshes[MeshIndex],
+		FStreamableDelegate::CreateUObject( // 로드 처리 끝나면 호출되는 함수
+			this,
+			&AABCharacterBase:: 
+			MeshLoadCompleted 
+		));
 }

@@ -11,7 +11,7 @@
 /**
  * 
  */
-UCLASS()
+UCLASS(config=ArenaBattle)
 class ARENABATTLE_API AABCharacterPlayer : public AABCharacterBase, public IABCharacterHUDInterface
 {
 	GENERATED_BODY()
@@ -25,6 +25,9 @@ protected:
 	virtual void PossessedBy(AController* NewController) override;
 	virtual void OnRep_Owner() override;
 	virtual void PostNetInit() override;
+
+	// 플레이어 스테이트가 클라에 동기화될 때 호출되는 콜백 함수
+	virtual void OnRep_PlayerState() override;
 
 	// 생명주기 함수
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -156,13 +159,19 @@ protected:
 	// 텔레포트 입력이 발생했을 때 실행할 함수. 
 	void Teleport();
 
-	public: 
-		// 캐릭터가 죽었을 때 정보를 리셋하는 함수
-		void ResetPlayer();
-		// 공격 해제할 때 사용할 함수
-		void ResetAttack();
+public: 
+	// 캐릭터가 죽었을 때 정보를 리셋하는 함수
+	void ResetPlayer();
+	// 공격 해제할 때 사용할 함수
+	void ResetAttack();
 
-		// 리스폰 시 사용할 타이머 핸들
-		FTimerHandle AttackTimerHandle;
-		FTimerHandle DeadTimerHandle;
+	// 리스폰 시 사용할 타이머 핸들
+	FTimerHandle AttackTimerHandle;
+	FTimerHandle DeadTimerHandle;
+
+	UPROPERTY(config)
+	TArray<FSoftObjectPath> PlayerMeshes;
+
+	// 플레이어 스테이트로부터 메시 정보를 업데이트하는 함수
+	void UpdateMeshFromPlayerState();
 };

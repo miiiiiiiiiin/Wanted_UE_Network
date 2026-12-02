@@ -14,6 +14,7 @@
 #include "CharacterStat/ABCharacterStatComponent.h"
 #include "Interface/ABGameInterface.h"
 #include <Components/CapsuleComponent.h>
+#include <Components/WidgetComponent.h>
 #include <Engine/DamageEvents.h>
 #include <Net/UnrealNetwork.h>
 #include <EngineUtils.h>
@@ -108,11 +109,20 @@ void AABCharacterPlayer::SetDead()
 {
 	Super::SetDead();
 
-	APlayerController* PlayerController = Cast<APlayerController>(GetController());
-	if (PlayerController)
-	{
-		DisableInput(PlayerController);
-	}
+	// 5초 후 설정이 복원되도록 타이머 설정
+	GetWorld()->GetTimerManager().SetTimer(
+		DeadTimerHandle,
+		this,
+		&AABCharacterPlayer::ResetPlayer,
+		5.0f,
+		false
+	);
+
+	//APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	//if (PlayerController)
+	//{
+	//	DisableInput(PlayerController);
+	//}
 }
 
 void AABCharacterPlayer::PossessedBy(AController* NewController)
@@ -186,6 +196,34 @@ void AABCharacterPlayer::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	// 리플리케이션 속성 랖탐 꼭 켜야함. 
 	DOREPLIFETIME(AABCharacterPlayer, bCanAttack);
+}
+
+float AABCharacterPlayer::TakeDamage(
+	float DamageAmount, 
+	FDamageEvent const& DamageEvent, 
+	AController* EventInstigator, 
+	AActor* DamageCauser)
+{
+	const float ActualDamage 
+		= Super::TakeDamage(
+			DamageAmount, 
+			DamageEvent, 
+			EventInstigator, 
+			DamageCauser
+		);
+
+	// 이 캐릭터가 죽으면 게임모드에 알리기(점수처리를 위해)
+	if (Stat->GetCurrentHp() <= 0.0f)
+	{
+		// 게임모드에 접근 후 인터페이스로 변환
+		auto* ABGameMode = GetWorld()->GetAuthGameMode<IABGameInterface>();
+		if (ABGameMode)
+		{
+			ABGameMode->OnPlayerKilled(EventInstigator, GetController(), this);
+		}
+	}
+
+	return ActualDamage;
 }
 
 void AABCharacterPlayer::SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent)
@@ -329,17 +367,12 @@ void AABCharacterPlayer::Attack()
 		GetCharacterMovement()->SetMovementMode(EMovementMode::MOVE_None);
 
 		// 공격 종료를 위한 타이머 설정
-		FTimerHandle Handle;
 		GetWorld()->GetTimerManager().SetTimer(
-			Handle,
-			FTimerDelegate::CreateLambda([&]()
-				{
-					// 공격 상태 해제 처리
-					bCanAttack = true;
-
-					GetCharacterMovement()->SetMovementMode(EMovementMode::MOVE_Walking);
-				}), AttackTime, false
-
+			AttackTimerHandle,
+			this, 
+			&AABCharacterPlayer::ResetAttack,
+			AttackTime, 
+			false
 		);
 
 		// 애니메이션 재생
@@ -609,14 +642,12 @@ void AABCharacterPlayer::ServerRPCAttack_Implementation(float AttackStartTime)
 	LastAttackStartTime = AttackStartTime;
 
 	// 타이머 설정
-	FTimerHandle Handle;
 	GetWorld()->GetTimerManager().SetTimer(
-		Handle,
-		FTimerDelegate::CreateLambda([&]()
-			{
-				bCanAttack = true;
-				OnRep_CanAttack();
-			}), AttackTime - AttackTimeDifference, false
+		AttackTimerHandle,
+		this,
+		&AABCharacterPlayer::ResetAttack,
+		AttackTime - AttackTimeDifference,
+		false
 	);
 
 	// 서버에서도 애니메이션 재생
@@ -664,9 +695,9 @@ void AABCharacterPlayer::SetupHUDWidget(UABHUDWidget* InHUDWidget)
 	if (InHUDWidget)
 	{
 		InHUDWidget->UpdateStat(Stat->GetBaseStat(), Stat->GetModifierStat());
-		InHUDWidget->UpdateHpBar(Stat->GetCurrentHp());
+		InHUDWidget->UpdateHpBar(Stat->GetCurrentHp(), Stat->GetMaxHp());
 
-		Stat->OnStatChanged.AddUObject(InHUDWidget, &UABHUDWidget::UpdateStat);
+		//Stat->OnStatChanged.AddUObject(InHUDWidget, &UABHUDWidget::UpdateStat);
 		Stat->OnHpChanged.AddUObject(InHUDWidget, &UABHUDWidget::UpdateHpBar);
 	}
 }
@@ -680,4 +711,48 @@ void AABCharacterPlayer::Teleport()
 	{
 		ABMovement->SetTeleportCommand();
 	}
+}
+
+void AABCharacterPlayer::ResetPlayer()
+{
+	// 애니메이션 정리
+	auto AnimInstance = GetMesh()->GetAnimInstance();
+	if (AnimInstance)
+	{
+		// 재생 중인(죽음 애니메이션) 애님 몽타주 재생 중지
+		AnimInstance->StopAllMontages(0.0f);
+	}
+
+	// 데이터 초기화(스탯 초기화)
+	Stat->SetLevelStat(1);
+	Stat->ResetStat();
+
+	// 캐릭터 죽었을 때 껐던 시스템 복구
+	GetCharacterMovement()->SetMovementMode(EMovementMode::MOVE_Walking);
+	SetActorEnableCollision(true);
+	HpBar->SetHiddenInGame(false);
+
+	// 캐릭터 위치 이동처리 - 서버에서만 처리후 보내기
+	if (HasAuthority())
+	{
+		auto* ABGameMode = GetWorld()->GetAuthGameMode<IABGameInterface>();
+		if (ABGameMode)
+		{
+			// 이동할 새로운 위치 얻기
+			FTransform NewTransform = ABGameMode->GetRandomStartTransform();
+
+			// 이동 처리
+			TeleportTo(
+				NewTransform.GetLocation(),
+				NewTransform.GetRotation().Rotator()
+			);
+		}
+	}
+}
+
+void AABCharacterPlayer::ResetAttack()
+{
+	// 공격 상태 리셋
+	bCanAttack = true;
+	GetCharacterMovement()->SetMovementMode(EMovementMode::MOVE_Walking);
 }

@@ -22,5 +22,13 @@ class ARENABATTLE_API IABGameInterface
 
 	// Add interface functions to this class. This is the class that will be inherited to implement this interface.
 public:
-	virtual void OnPlayerDead() = 0;
+	// 랜덤 리스폰 위치 반환 함수
+	virtual FTransform GetRandomStartTransform() const = 0;
+
+	// 누가 누구를 죽였는지에 대한 정보를 전달할 수 있도록 선언
+	virtual void OnPlayerKilled(
+		AController* Killer, 
+		AController* KilledPlayer, 
+		APawn* KilledPawn
+	) = 0;
 };

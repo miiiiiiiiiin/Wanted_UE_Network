@@ -28,6 +28,13 @@ protected:
 
 	// 생명주기 함수
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	virtual float TakeDamage(
+		float DamageAmount, 
+		struct FDamageEvent const& DamageEvent, 
+		class AController* EventInstigator, 
+		AActor* DamageCauser) override;
+
 public:
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 
@@ -36,6 +43,7 @@ protected:
 	void ChangeCharacterControl();
 	void SetCharacterControl(ECharacterControlType NewCharacterControlType);
 	virtual void SetCharacterControlData(const class UABCharacterControlData* CharacterControlData) override;
+
 
 // Camera Section
 protected:
@@ -147,4 +155,14 @@ protected:
 protected:
 	// 텔레포트 입력이 발생했을 때 실행할 함수. 
 	void Teleport();
+
+	public: 
+		// 캐릭터가 죽었을 때 정보를 리셋하는 함수
+		void ResetPlayer();
+		// 공격 해제할 때 사용할 함수
+		void ResetAttack();
+
+		// 리스폰 시 사용할 타이머 핸들
+		FTimerHandle AttackTimerHandle;
+		FTimerHandle DeadTimerHandle;
 };
